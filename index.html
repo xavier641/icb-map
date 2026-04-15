@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NHS Integrated Care Boards — April 2026 | Stotles</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  /* NHS design system tokens */
+  --nhs-blue:#005eb8;--nhs-dark-blue:#003087;--nhs-white:#fff;
+  --nhs-black:#212b32;--nhs-grey-1:#4c6272;--nhs-grey-2:#768692;
+  --nhs-grey-3:#aeb7bd;--nhs-grey-4:#d8dde0;--nhs-grey-5:#f0f4f5;
+  --nhs-green:#007f3b;--nhs-aqua:#00a499;--nhs-red:#d5281b;
+  --nhs-orange:#ed8b00;--nhs-purple:#330072;--nhs-pink:#ae2573;
+  /* Stotles accent */
+  --stotles-blue:#4C6FFF;--stotles-navy:#0C1024;
+  /* Layout */
+  --sidebar-w:380px;--radius:6px;--radius-lg:10px;
+  /* Semantic */
+  --bg:var(--nhs-grey-5);--bg-card:var(--nhs-white);--bg-sidebar:var(--nhs-white);
+  --text:var(--nhs-black);--text-2:var(--nhs-grey-1);--text-3:var(--nhs-grey-2);
+  --border:var(--nhs-grey-4);--border-light:#e8ecee;
+  --font:Arial,'Helvetica Neue',Helvetica,sans-serif;
+  --mono:'Courier New',monospace;
+}
+html,body{height:100%;font-family:var(--font);background:var(--bg);color:var(--text);overflow:hidden;-webkit-font-smoothing:antialiased}
+#app{display:flex;height:100vh}
+
+/* ═══ Sidebar ═══ */
+#sidebar{
+  width:var(--sidebar-w);min-width:var(--sidebar-w);height:100vh;
+  background:var(--bg-sidebar);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;z-index:1000;
+  transition:width .25s ease,min-width .25s ease,opacity .25s ease;
+  box-shadow:2px 0 12px rgba(0,0,0,.04);
+}
+#sidebar.collapsed{width:0;min-width:0;border:none;overflow:hidden;opacity:0}
+
+#s-header{padding:16px 20px 14px;border-bottom:1px solid var(--border-light);flex-shrink:0}
+.brand{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.brand-name{font-size:15px;font-weight:700;letter-spacing:-.02em;color:var(--stotles-navy)}
+.brand-badge{font-size:8.5px;font-weight:700;padding:2.5px 7px;border-radius:3px;background:rgba(0,94,184,.08);color:var(--nhs-blue);letter-spacing:.05em;text-transform:uppercase}
+#s-header h1{font-size:17px;font-weight:700;letter-spacing:-.02em;color:var(--text);line-height:1.3}
+#s-header .sub{font-size:12px;color:var(--text-2);margin-top:2px}
+
+#controls{padding:12px 20px;border-bottom:1px solid var(--border-light);flex-shrink:0;display:flex;flex-direction:column;gap:10px}
+.layer-row{display:flex;gap:5px;flex-wrap:wrap}
+.lbtn{
+  font-family:var(--font);font-size:11.5px;font-weight:700;
+  padding:5px 13px;border-radius:20px;border:1.5px solid var(--border);
+  background:var(--bg);color:var(--text-2);cursor:pointer;transition:all .15s;
+}
+.lbtn:hover{border-color:var(--nhs-grey-2);color:var(--text)}
+.lbtn.on{background:var(--nhs-blue);color:#fff;border-color:var(--nhs-blue)}
+.lbtn.on.la-btn{background:var(--nhs-aqua);border-color:var(--nhs-aqua);color:#fff}
+.lbtn.on.tr-btn{background:var(--nhs-green);border-color:var(--nhs-green);color:#fff}
+
+.search-box{position:relative}
+.search-box input{
+  width:100%;padding:9px 12px 9px 36px;background:var(--bg);
+  border:1.5px solid var(--border);border-radius:var(--radius);
+  color:var(--text);font-family:var(--font);font-size:13px;outline:0;
+  transition:border-color .15s;
+}
+.search-box input::placeholder{color:var(--nhs-grey-3)}
+.search-box input:focus{border-color:var(--nhs-blue);box-shadow:0 0 0 3px rgba(0,94,184,.1)}
+.search-box svg{position:absolute;left:11px;top:10px;color:var(--nhs-grey-3)}
+
+.type-row{display:flex;gap:4px;flex-wrap:wrap}
+.tbtn{
+  font-family:var(--font);font-size:10.5px;font-weight:700;
+  padding:3.5px 9px;border-radius:12px;border:1.5px solid var(--border);
+  background:transparent;color:var(--text-3);cursor:pointer;transition:all .15s;
+}
+.tbtn:hover{color:var(--text-2);border-color:var(--nhs-grey-3)}
+.tbtn.on{color:var(--nhs-blue);border-color:var(--nhs-blue);background:rgba(0,94,184,.04)}
+
+/* ═══ Card list ═══ */
+#cards{flex:1;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--nhs-grey-4) transparent}
+#cards::-webkit-scrollbar{width:5px}
+#cards::-webkit-scrollbar-thumb{background:var(--nhs-grey-4);border-radius:3px}
+
+.region-hd{
+  padding:8px 20px 6px;font-size:10px;font-weight:700;color:var(--text-3);
+  text-transform:uppercase;letter-spacing:.1em;background:var(--bg);
+  border-bottom:1px solid var(--border-light);position:sticky;top:0;z-index:1;
+}
+.card{border-bottom:1px solid var(--border-light);cursor:pointer;transition:background .12s}
+.card:hover{background:var(--bg)}
+.card-hd{display:flex;align-items:center;gap:10px;padding:10px 20px}
+.card-dot{width:12px;height:12px;border-radius:3px;flex-shrink:0;border:1px solid rgba(0,0,0,.06)}
+.card-nm{font-size:13.5px;font-weight:700;flex:1;letter-spacing:-.01em;color:var(--text)}
+.card-ct{font-size:10px;color:var(--text-3);font-family:var(--mono)}
+.card-chv{color:var(--nhs-grey-3);transition:transform .2s;font-size:11px}
+.card.open .card-chv{transform:rotate(90deg)}
+.card.open{background:var(--bg)}
+
+.card-body{display:none;padding:0 20px 14px 42px}
+.card.open .card-body{display:block}
+.lbl{font-size:9.5px;font-weight:700;color:var(--text-3);text-transform:uppercase;letter-spacing:.08em;margin:10px 0 4px}
+.val{font-size:12.5px;color:var(--text-2);line-height:1.5}
+.lst{list-style:none;padding:0}
+.lst li{font-size:12px;color:var(--text-2);padding:2.5px 0;display:flex;align-items:center;gap:7px}
+.lst li a{opacity:.4;transition:opacity .15s;flex-shrink:0}
+.lst li:hover a{opacity:1}
+.lst .dot{width:6px;height:6px;border-radius:2px;flex-shrink:0}
+.lst .tdot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+
+/* ═══ Map ═══ */
+#map-area{flex:1;position:relative;background:var(--bg)}
+#map{width:100%;height:100%}
+
+#tog{
+  position:absolute;top:12px;left:12px;z-index:1001;
+  width:36px;height:36px;background:var(--bg-card);border:1.5px solid var(--border);
+  border-radius:var(--radius);cursor:pointer;display:flex;
+  align-items:center;justify-content:center;color:var(--text-2);
+  font-size:16px;transition:all .15s;box-shadow:0 1px 4px rgba(0,0,0,.06);
+}
+#tog:hover{background:var(--bg);color:var(--text)}
+
+#hover-info{
+  position:absolute;bottom:20px;right:12px;z-index:1000;
+  max-width:280px;background:var(--bg-card);border:1.5px solid var(--border);
+  border-radius:var(--radius-lg);padding:14px 16px;display:none;
+  box-shadow:0 4px 20px rgba(0,0,0,.08);
+}
+#hover-info h3{font-size:14px;font-weight:700;margin-bottom:5px;color:var(--text)}
+#hover-info p{font-size:12px;color:var(--text-2);line-height:1.6}
+#hover-info .hl{font-size:10.5px;font-weight:700;color:var(--text-3);text-transform:uppercase;letter-spacing:.04em}
+#hover-info a{color:var(--nhs-blue);text-decoration:none;font-weight:700;font-size:11.5px}
+#hover-info a:hover{text-decoration:underline}
+
+#about-btn{
+  position:absolute;bottom:20px;left:12px;z-index:1000;
+  background:var(--bg-card);border:1.5px solid var(--border);border-radius:var(--radius);
+  padding:7px 14px;font-family:var(--font);font-size:11.5px;font-weight:700;
+  color:var(--text-2);cursor:pointer;transition:all .15s;
+  box-shadow:0 1px 4px rgba(0,0,0,.06);
+}
+#about-btn:hover{background:var(--bg);color:var(--text)}
+
+#wmark{
+  position:absolute;top:12px;right:52px;z-index:999;font-size:10px;
+  color:var(--text-3);font-weight:700;background:rgba(240,244,245,.85);
+  padding:5px 10px;border-radius:4px;letter-spacing:.02em;pointer-events:none;
+}
+
+/* ═══ About overlay ═══ */
+#about-ov{
+  position:fixed;inset:0;z-index:2000;background:rgba(33,43,50,.3);
+  backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;
+}
+#about-ov.show{display:flex}
+#about-box{
+  background:var(--bg-card);border:1.5px solid var(--border);border-radius:var(--radius-lg);
+  max-width:560px;width:92%;max-height:80vh;overflow-y:auto;padding:32px;
+  box-shadow:0 12px 48px rgba(0,0,0,.12);
+}
+#about-box h2{font-size:20px;font-weight:700;margin-bottom:14px;color:var(--text)}
+#about-box h3{font-size:13px;font-weight:700;margin-top:18px;margin-bottom:6px;color:var(--nhs-blue)}
+#about-box p,#about-box li{font-size:13px;color:var(--text-2);line-height:1.7}
+#about-box ul{padding-left:20px;margin:4px 0}
+#about-box a{color:var(--nhs-blue);text-decoration:none;font-weight:600}
+#about-box a:hover{text-decoration:underline}
+.close-btn{float:right;background:0 0;border:0;color:var(--nhs-grey-3);cursor:pointer;font-size:22px;line-height:1;padding:4px}
+.close-btn:hover{color:var(--text)}
+
+/* ═══ Loading ═══ */
+#loading{
+  position:fixed;inset:0;z-index:3000;background:var(--bg);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;
+}
+.dots{display:flex;gap:6px}
+.dots span{width:8px;height:8px;border-radius:50%;background:var(--nhs-blue);animation:pulse .6s ease-in-out infinite alternate}
+.dots span:nth-child(2){animation-delay:.15s}
+.dots span:nth-child(3){animation-delay:.3s}
+@keyframes pulse{to{opacity:.15;transform:translateY(-6px)}}
+#loading p{font-size:13px;color:var(--text-2);font-weight:600}
+
+/* ═══ Leaflet overrides for light theme ═══ */
+.leaflet-control-zoom{border:1.5px solid var(--border)!important;border-radius:var(--radius)!important;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.06)!important}
+.leaflet-control-zoom a{background:var(--bg-card)!important;color:var(--text)!important;border-color:var(--border-light)!important;width:32px!important;height:32px!important;line-height:32px!important;font-size:16px!important}
+.leaflet-control-zoom a:hover{background:var(--bg)!important}
+.leaflet-control-attribution{background:rgba(240,244,245,.9)!important;color:var(--text-3)!important;font-size:10px!important;font-family:var(--font)!important}
+.leaflet-control-attribution a{color:var(--text-2)!important}
+
+/* Tooltip styling - bold, clinical, with accent */
+.leaflet-tooltip{
+  background:var(--nhs-black)!important;color:#fff!important;
+  border:none!important;border-radius:8px!important;
+  font-family:var(--font)!important;font-size:13px!important;
+  padding:10px 14px!important;box-shadow:0 6px 24px rgba(0,0,0,.25)!important;
+  line-height:1.4!important;max-width:280px!important;
+  border-left:4px solid var(--nhs-blue)!important;
+}
+.leaflet-tooltip strong{font-weight:700;display:block;font-size:14px;margin-bottom:2px}
+.leaflet-tooltip .sub{color:rgba(255,255,255,.65);font-size:11.5px;margin-top:1px}
+.leaflet-tooltip .sub a{color:#79b8ff;text-decoration:none}
+.leaflet-tooltip-top:before{border-top-color:var(--nhs-black)!important}
+.leaflet-tooltip-bottom:before{border-bottom-color:var(--nhs-black)!important}
+
+/* Popup styling */
+.leaflet-popup-content-wrapper{background:var(--bg-card)!important;color:var(--text)!important;border-radius:var(--radius-lg)!important;border:1.5px solid var(--border);box-shadow:0 6px 24px rgba(0,0,0,.1)!important}
+.leaflet-popup-tip{background:var(--bg-card)!important}
+.leaflet-popup-content{font-family:var(--font)!important;font-size:12.5px!important;margin:10px 14px!important;line-height:1.5!important}
+.leaflet-popup-content strong{font-weight:700}
+.leaflet-popup-close-button{color:var(--nhs-grey-3)!important;font-size:18px!important}
+
+@media(max-width:768px){
+  #sidebar{width:100%;min-width:100%;position:absolute;inset:0;z-index:1001}
+  #sidebar.collapsed{width:0;min-width:0}
+}
+</style>
+</head>
+<body>
+<div id="loading"><div class="dots"><span></span><span></span><span></span></div><p>Loading NHS boundaries...</p></div>
+<div id="app">
+<div id="sidebar">
+  <div id="s-header">
+    <div class="brand"><span class="brand-name">stotles</span><span class="brand-badge">Research</span></div>
+    <h1>NHS Integrated Care Boards</h1>
+    <div class="sub">36 ICBs as of 1 April 2026</div>
+  </div>
+  <div id="controls">
+    <div class="layer-row">
+      <button class="lbtn on" id="btn-la" onclick="tl('la')">ICB boundaries</button>
+      <button class="lbtn on tr-btn" id="btn-trusts" onclick="tl('trusts')">NHS Trusts</button>
+    </div>
+    <div class="search-box">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" id="search" placeholder="Search ICBs, councils, trusts..." oninput="filterSearch(this.value)"/>
+    </div>
+    <div class="type-row">
+      <button class="tbtn on" onclick="filterType('All',this)">All</button>
+      <button class="tbtn" onclick="filterType('Acute',this)">Acute</button>
+      <button class="tbtn" onclick="filterType('Mental Health',this)">Mental Health</button>
+      <button class="tbtn" onclick="filterType('Community',this)">Community</button>
+      <button class="tbtn" onclick="filterType('Ambulance',this)">Ambulance</button>
+      <button class="tbtn" onclick="filterType('Specialist',this)">Specialist</button>
+    </div>
+  </div>
+  <div id="cards"></div>
+</div>
+<div id="map-area">
+  <button id="tog" onclick="toggleSidebar()" title="Toggle sidebar">&#9776;</button>
+  <div id="map"></div>
+  <div id="wmark">Powered by Stotles</div>
+  <button id="about-btn" onclick="showAbout()">About this tool</button>
+  <div id="hover-info"></div>
+</div>
+</div>
+<div id="about-ov" onclick="if(event.target===this)hideAbout()">
+<div id="about-box">
+  <button class="close-btn" onclick="hideAbout()">&times;</button>
+  <h2>About this tool</h2>
+  <h3>What it is</h3>
+  <p>An interactive map of NHS England's Integrated Care Board geography as of 1 April 2026. It shows all 36 ICBs, their partner local authorities, and NHS trusts inside each footprint.</p>
+  <h3>What it's for</h3>
+  <p>Turning the NHS England partner mapping spreadsheet into something visual. Useful for understanding ICB geography at a glance, finding which trusts operate in a given ICB (filterable by type), and looking up who partners with whom.</p>
+  <h3>Data sources</h3>
+  <ul>
+    <li><strong>ICB partner list</strong> &mdash; NHS England ICB Partner Mapping (April 2026)</li>
+    <li><strong>LA boundaries</strong> &mdash; ONS Counties and Unitary Authorities, Dec 2024 (Generalised Clipped)</li>
+    <li><strong>ICB boundaries</strong> &mdash; derived by joining each ICB's partner council polygons</li>
+    <li><strong>NHS trust locations</strong> &mdash; representative headquarters coordinates</li>
+    <li><strong>Basemap</strong> &mdash; CartoDB Positron, OpenStreetMap contributors</li>
+  </ul>
+  <h3>Caveats</h3>
+  <ul>
+    <li>Reflects April 2026 structure. Will drift as organisations change.</li>
+    <li>Councils under multiple ICBs are assigned to their dominant ICB, not split.</li>
+    <li>GP practices, PCNs, VCSE organisations and private providers are out of scope.</li>
+  </ul>
+  <p style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border-light)"><strong>Built by <a href="https://www.stotles.com" target="_blank">Stotles</a></strong> &mdash; the platform for winning public sector contracts.</p>
+</div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+// ═══════════════════════════════════════════
+// Muted colour palette for light basemap
+// Colours chosen for: visual distinction on white,
+// colour-blindness safety, NHS palette compatibility
+// ═══════════════════════════════════════════
+const COLS=[
+  '#005eb8','#007f3b','#ae2573','#ed8b00','#330072',
+  '#00a499','#d5281b','#003087','#7c2855','#41b6e6',
+  '#78be20','#da291c','#8a1538','#0072ce','#00401c',
+  '#524380','#b57f10','#006747','#c73852','#2d74b5',
+  '#5a8a3c','#9b4393','#d47600','#1d70b8','#6b4c94',
+  '#3d8068','#c4532c','#365d9b','#8f6040','#2e7d62',
+  '#ab3f7a','#456b2f','#6366f1','#b45309','#0e7490',
+  '#7c3aed'
+];
+
+// ICB data (same as before, abbreviated for space)
+const D=[
+{n:"NHS Central East ICB",r:"East of England",l:["Bedford","Central Bedfordshire","Luton","Milton Keynes","Cambridgeshire","Peterborough","Hertfordshire"],ceo:"Jan Thomas",ch:"Robin Porter"},
+{n:"NHS Essex ICB",r:"East of England",l:["Essex","Southend-on-Sea","Thurrock"],ceo:"Tom Abell",ch:"Michael Thorne"},
+{n:"NHS Norfolk and Suffolk ICB",r:"East of England",l:["Norfolk","Suffolk"],ceo:"Ed Garratt",ch:"Will Pope"},
+{n:"NHS North East London ICB",r:"London",l:["Barking and Dagenham","City of London","Hackney","Havering","Newham","Redbridge","Tower Hamlets","Waltham Forest"],ceo:"Dr Nnenna Osuji",ch:"Dame Marie Gabriel CBE"},
+{n:"NHS South East London ICB",r:"London",l:["Bexley","Bromley","Greenwich","Lambeth","Lewisham","Southwark"],ceo:"Andrew Bland",ch:"Sir Richard Douglas CB"},
+{n:"NHS South West London ICB",r:"London",l:["Croydon","Kingston upon Thames","Merton","Richmond upon Thames","Sutton","Wandsworth"],ceo:"Andrew Bland",ch:"Sir Richard Douglas CB"},
+{n:"NHS West and North London ICB",r:"London",l:["Barnet","Brent","Camden","Ealing","Enfield","Hammersmith and Fulham","Haringey","Harrow","Hillingdon","Hounslow","Islington","Kensington and Chelsea","Westminster"],ceo:"Katie Fisher",ch:"Mike Bell"},
+{n:"NHS Birmingham and Solihull ICB",r:"Midlands",l:["Birmingham","Solihull"],ceo:"David Melbourne",ch:"Danielle Oum"},
+{n:"NHS Black Country ICB",r:"Midlands",l:["Dudley","Sandwell","Walsall","Wolverhampton"],ceo:"David Melbourne",ch:"Danielle Oum"},
+{n:"NHS Coventry and Warwickshire ICB",r:"Midlands",l:["Coventry","Warwickshire"],ceo:"Simon Trickett",ch:"Crishni Waring"},
+{n:"NHS Herefordshire and Worcestershire ICB",r:"Midlands",l:["Herefordshire, County of","Worcestershire"],ceo:"Simon Trickett",ch:"Crishni Waring"},
+{n:"NHS Derby and Derbyshire ICB",r:"Midlands",l:["Derby","Derbyshire"],ceo:"Amanda Sullivan",ch:"Dr Kathy McLean OBE"},
+{n:"NHS Lincolnshire ICB",r:"Midlands",l:["Lincolnshire","North Lincolnshire","North East Lincolnshire"],ceo:"Amanda Sullivan",ch:"Dr Kathy McLean OBE"},
+{n:"NHS Nottingham and Nottinghamshire ICB",r:"Midlands",l:["Nottingham","Nottinghamshire"],ceo:"Amanda Sullivan",ch:"Dr Kathy McLean OBE"},
+{n:"NHS Leicester, Leicestershire and Rutland ICB",r:"Midlands",l:["Leicester","Leicestershire","Rutland"],ceo:"Toby Sanders",ch:"Anu Singh"},
+{n:"NHS Northamptonshire ICB",r:"Midlands",l:["North Northamptonshire","West Northamptonshire"],ceo:"Toby Sanders",ch:"Anu Singh"},
+{n:"NHS Shropshire, Telford and Wrekin ICB",r:"Midlands",l:["Shropshire","Telford and Wrekin"],ceo:"Simon Whitehouse",ch:"Ian Green OBE"},
+{n:"NHS Staffordshire and Stoke-on-Trent ICB",r:"Midlands",l:["Staffordshire","Stoke-on-Trent"],ceo:"Simon Whitehouse",ch:"Ian Green OBE"},
+{n:"NHS Humber and North Yorkshire ICB",r:"North East and Yorkshire",l:["East Riding of Yorkshire","Kingston upon Hull, City of","North Yorkshire","York"],ceo:"Teresa Fenech",ch:"Jason Stamp"},
+{n:"NHS North East and North Cumbria ICB",r:"North East and Yorkshire",l:["County Durham","Darlington","Gateshead","Hartlepool","Middlesbrough","Newcastle upon Tyne","North Tyneside","Northumberland","Redcar and Cleveland","South Tyneside","Stockton-on-Tees","Sunderland","Cumberland","Westmorland and Furness"],ceo:"Samantha Allen",ch:"Prof Sir Liam Donaldson"},
+{n:"NHS South Yorkshire ICB",r:"North East and Yorkshire",l:["Barnsley","Doncaster","Rotherham","Sheffield"],ceo:"Christopher Edwards",ch:"Pearse Butler"},
+{n:"NHS West Yorkshire ICB",r:"North East and Yorkshire",l:["Bradford","Calderdale","Kirklees","Leeds","Wakefield"],ceo:"Rob Webster",ch:"Mark Chamberlain"},
+{n:"NHS Cheshire and Merseyside ICB",r:"North West",l:["Cheshire East","Cheshire West and Chester","Halton","Knowsley","Liverpool","Sefton","St. Helens","Warrington","Wirral"],ceo:"Liz Bishop",ch:"Sir David Henshaw"},
+{n:"NHS Greater Manchester ICB",r:"North West",l:["Bolton","Bury","Manchester","Oldham","Rochdale","Salford","Stockport","Tameside","Trafford","Wigan"],ceo:"Prof Colin Scales",ch:"Sir Richard Leese"},
+{n:"NHS Lancashire and South Cumbria ICB",r:"North West",l:["Blackburn with Darwen","Blackpool","Lancashire"],ceo:"Aaron Cummins",ch:"Emma Woollet"},
+{n:"NHS Hampshire and Isle of Wight ICB",r:"South East",l:["Hampshire","Isle of Wight","Portsmouth","Southampton"],ceo:"Maggie MacIsaac",ch:"Lena Samuels"},
+{n:"NHS Kent and Medway ICB",r:"South East",l:["Kent","Medway"],ceo:"Adam Doyle",ch:"Angela McNab"},
+{n:"NHS Surrey and Sussex ICB",r:"South East",l:["Brighton and Hove","East Sussex","Surrey","West Sussex"],ceo:"Karen McDowell",ch:"Ian Smith"},
+{n:"NHS Thames Valley ICB",r:"South East",l:["Bracknell Forest","Buckinghamshire","Oxfordshire","Reading","Slough","West Berkshire","Windsor and Maidenhead","Wokingham"],ceo:"Nick Broughton",ch:"Dr Priya Singh"},
+{n:"NHS Bath and North East Somerset, Swindon and Wiltshire ICB",r:"South West",l:["Bath and North East Somerset","Swindon","Wiltshire"],ceo:"Jonathan Higman",ch:"Rob Whiteman"},
+{n:"NHS Bristol, North Somerset and South Gloucestershire ICB",r:"South West",l:["Bristol, City of","North Somerset","South Gloucestershire"],ceo:"Shane Devlin",ch:"Jeff Farrar"},
+{n:"NHS Gloucestershire ICB",r:"South West",l:["Gloucestershire"],ceo:"Shane Devlin",ch:"Jeff Farrar"},
+{n:"NHS Cornwall and Isles of Scilly ICB",r:"South West",l:["Cornwall","Isles of Scilly"],ceo:"Mark Hackett",ch:"John Govett"},
+{n:"NHS Devon ICB",r:"South West",l:["Devon","Plymouth","Torbay"],ceo:"Steve Moore",ch:"John Govett"},
+{n:"NHS Dorset ICB",r:"South West",l:["Bournemouth, Christchurch and Poole","Dorset"],ceo:"Jonathan Higman",ch:"Rob Whiteman"},
+{n:"NHS Somerset ICB",r:"South West",l:["Somerset"],ceo:"Jonathan Higman",ch:"Rob Whiteman"},
+];
+const TC={'Acute':'#005eb8','Mental Health':'#330072','Ambulance':'#ed8b00','Specialist':'#ae2573','Community':'#007f3b'};
+// Trust data: [name, lat, lng, type, icbIndex]
+const T=[
+["Barts Health",51.5187,-0.0593,"Acute",3],["Guy's and St Thomas'",51.4987,-0.1168,"Acute",4],["King's College Hospital",51.4685,-0.0938,"Acute",4],["University Hospitals Birmingham",52.4513,-1.9392,"Acute",7],["Manchester University",53.4629,-2.227,"Acute",23],["Leeds Teaching Hospitals",53.8066,-1.5204,"Acute",21],["Oxford University Hospitals",51.7638,-1.2197,"Acute",28],["Cambridge University Hospitals",52.1745,0.1387,"Acute",0],["Imperial College Healthcare",51.5165,-0.1739,"Acute",6],["UCL Hospitals",51.5248,-0.1372,"Acute",6],["Royal Free London",51.553,-0.1654,"Acute",6],["Sheffield Teaching Hospitals",53.3725,-1.4889,"Acute",20],["Nottingham University Hospitals",52.9427,-1.1875,"Acute",13],["Newcastle upon Tyne Hospitals",54.9856,-1.6184,"Acute",19],["University Hospitals of Leicester",52.627,-1.1039,"Acute",14],["University Hospitals Bristol and Weston",51.4575,-2.596,"Acute",30],["Liverpool University Hospitals",53.4181,-2.968,"Acute",22],["Norfolk and Norwich University Hospitals",52.6205,1.2213,"Acute",2],["University Hospitals Sussex",50.829,-0.1372,"Acute",27],["University Hospitals of North Midlands",52.9876,-2.1827,"Acute",17],["University Hospitals Plymouth",50.3807,-4.1181,"Acute",33],["Royal Devon University Healthcare",50.7215,-3.5065,"Acute",33],["University Hospitals of Derby and Burton",52.9115,-1.5084,"Acute",11],["East Kent Hospitals University",51.2751,1.0792,"Acute",26],["Maidstone and Tunbridge Wells",51.2676,0.513,"Acute",26],["Hampshire Hospitals",51.0597,-1.3099,"Acute",25],["University Hospital Southampton",50.9319,-1.4346,"Acute",25],["Royal Cornwall Hospitals",50.2638,-5.0527,"Acute",32],["Gloucestershire Hospitals",51.8915,-2.0785,"Acute",31],["Mid and South Essex",51.5344,0.5167,"Acute",1],["East Suffolk and North Essex",52.0582,1.1437,"Acute",2],["West Suffolk",52.2461,0.7104,"Acute",2],["Doncaster and Bassetlaw",53.5187,-1.1308,"Acute",20],["Rotherham",53.4365,-1.3487,"Acute",20],["Barnsley Hospital",53.5478,-1.4767,"Acute",20],["Bradford Teaching Hospitals",53.7946,-1.7724,"Acute",21],["Calderdale and Huddersfield",53.689,-1.8312,"Acute",21],["Mid Yorkshire",53.6871,-1.4908,"Acute",21],["Airedale",53.9044,-1.9684,"Acute",21],["United Lincolnshire Hospitals",53.2201,-0.5418,"Acute",12],["Northern Lincolnshire and Goole",53.5773,-0.6471,"Acute",12],["North West Anglia",52.5816,-0.2497,"Acute",0],["East Lancashire Hospitals",53.7515,-2.4772,"Acute",24],["Lancashire Teaching Hospitals",53.7596,-2.692,"Acute",24],["Blackpool Teaching Hospitals",53.8158,-3.0447,"Acute",24],["University Hospitals of Morecambe Bay",54.0407,-2.81,"Acute",24],["Bolton",53.5692,-2.4337,"Acute",23],["Salford Royal",53.487,-2.325,"Acute",23],["Stockport",53.4002,-2.1577,"Acute",23],["Tameside and Glossop",53.4927,-2.0788,"Acute",23],["Wrightington, Wigan and Leigh",53.5438,-2.631,"Acute",23],["Wirral University",53.3782,-3.0252,"Acute",22],["Countess of Chester Hospital",53.202,-2.8873,"Acute",22],["Warrington and Halton",53.3952,-2.5875,"Acute",22],["St Helens and Knowsley",53.4505,-2.7355,"Acute",22],["Lewisham and Greenwich",51.4616,-0.0134,"Acute",4],["Croydon Health Services",51.3879,-0.1004,"Acute",5],["Kingston Hospital",51.4121,-0.2796,"Acute",5],["St George's University Hospitals",51.4274,-0.1743,"Acute",5],["North Middlesex University Hospital",51.6132,-0.0715,"Acute",6],["Whittington Health",51.5664,-0.1381,"Acute",6],["London North West University Healthcare",51.5325,-0.2808,"Acute",6],["Hillingdon Hospitals",51.5308,-0.4398,"Acute",6],["Chelsea and Westminster Hospital",51.4844,-0.1817,"Acute",6],["Homerton Healthcare",51.5485,-0.044,"Acute",3],["Barking, Havering and Redbridge",51.583,0.1677,"Acute",3],["North Cumbria Integrated Care",54.8923,-2.9361,"Acute",19],["County Durham and Darlington",54.7668,-1.578,"Acute",19],["South Tees Hospitals",54.553,-1.2137,"Acute",19],["North Tees and Hartlepool",54.6172,-1.2934,"Acute",19],["Gateshead Health",54.9436,-1.6002,"Acute",19],["South Tyneside and Sunderland",54.8632,-1.3811,"Acute",19],["Northumbria Healthcare",55.0411,-1.5162,"Acute",19],["Hull University Teaching Hospitals",53.7415,-0.3454,"Acute",18],["York and Scarborough Teaching Hospitals",53.9671,-1.0886,"Acute",18],["Harrogate and District",53.9893,-1.5283,"Acute",18],["Royal Wolverhampton",52.5927,-2.126,"Acute",8],["Sandwell and West Birmingham",52.5074,-1.9625,"Acute",8],["Walsall Healthcare",52.587,-1.9822,"Acute",8],["Dudley Group",52.5115,-2.1157,"Acute",8],["University Hospitals Coventry and Warwickshire",52.4216,-1.4385,"Acute",9],["South Warwickshire University",52.2819,-1.5347,"Acute",9],["George Eliot Hospital",52.5206,-1.5102,"Acute",9],["Wye Valley",52.0556,-2.7133,"Acute",10],["Worcestershire Acute Hospitals",52.1897,-2.2215,"Acute",10],["Shrewsbury and Telford Hospital",52.7176,-2.7497,"Acute",16],["Kettering General Hospital",52.4001,-0.7239,"Acute",15],["Northampton General Hospital",52.2499,-0.8824,"Acute",15],["University Hospitals Dorset",50.7315,-1.8373,"Acute",34],["Somerset",51.0172,-2.8241,"Acute",35],["Royal United Hospitals Bath",51.3912,-2.3914,"Acute",29],["Great Western Hospitals",51.5595,-1.8048,"Acute",29],["Royal Berkshire",51.4462,-0.9713,"Acute",28],["Buckinghamshire Healthcare",51.6292,-0.7554,"Acute",28],["East and North Hertfordshire",51.7587,-0.2249,"Acute",0],["West Hertfordshire Teaching Hospitals",51.6604,-0.397,"Acute",0],["James Paget University Hospitals",52.5858,1.7216,"Acute",2],["Queen Elizabeth Hospital King's Lynn",52.7441,0.4143,"Acute",2],["Frimley Health",51.3133,-0.745,"Acute",28],["Surrey and Sussex Healthcare",51.2363,-0.1677,"Acute",27],["Royal Surrey",51.2413,-0.6126,"Acute",27],
+["South London and Maudsley",51.4693,-0.0862,"Mental Health",4],["Oxleas",51.4668,0.0535,"Mental Health",4],["Camden and Islington",51.5512,-0.117,"Mental Health",6],["Central and North West London",51.5231,-0.1628,"Mental Health",6],["East London Foundation Trust",51.5277,-0.0558,"Mental Health",3],["Birmingham and Solihull Mental Health",52.481,-1.8938,"Mental Health",7],["Black Country Healthcare",52.5861,-2.123,"Mental Health",8],["Derbyshire Healthcare",52.9271,-1.4811,"Mental Health",11],["Nottinghamshire Healthcare",52.9578,-1.1621,"Mental Health",13],["Leicestershire Partnership",52.623,-1.1188,"Mental Health",14],["Tees, Esk and Wear Valleys",54.5325,-1.5557,"Mental Health",19],["Cumbria, Northumberland, Tyne and Wear",54.9862,-1.6171,"Mental Health",19],["Leeds and York Partnership",53.7972,-1.5418,"Mental Health",21],["Bradford District Care",53.7946,-1.7496,"Mental Health",21],["Mersey Care",53.4108,-2.9698,"Mental Health",22],["Greater Manchester Mental Health",53.4849,-2.2858,"Mental Health",23],["Pennine Care",53.5415,-2.0996,"Mental Health",23],["Lancashire and South Cumbria MH",53.756,-2.7012,"Mental Health",24],["Southern Health",51.061,-1.3152,"Mental Health",25],["Kent and Medway NHSSCP",51.2853,0.5093,"Mental Health",26],["Sussex Partnership",50.8378,-0.1358,"Mental Health",27],["Oxford Health",51.7612,-1.2275,"Mental Health",28],["Hertfordshire Partnership",51.8029,-0.2124,"Mental Health",0],["Cambridgeshire and Peterborough MH",52.1989,0.1364,"Mental Health",0],["Essex Partnership",51.7365,0.4694,"Mental Health",1],["Norfolk and Suffolk FT",52.6289,1.2981,"Mental Health",2],["Avon and Wiltshire Mental Health",51.4586,-2.5883,"Mental Health",30],["Cornwall Partnership",50.2627,-5.0543,"Mental Health",32],["Devon Partnership",50.7262,-3.5141,"Mental Health",33],["Dorset Healthcare",50.7351,-1.8361,"Mental Health",34],
+["London Ambulance Service",51.499,-0.1162,"Ambulance",4],["West Midlands Ambulance Service",52.482,-1.8967,"Ambulance",7],["North East Ambulance Service",54.8949,-1.6151,"Ambulance",19],["Yorkshire Ambulance Service",53.7974,-1.5571,"Ambulance",21],["North West Ambulance Service",53.4682,-2.2836,"Ambulance",23],["East Midlands Ambulance Service",52.951,-1.1513,"Ambulance",13],["South Central Ambulance Service",51.4577,-0.9713,"Ambulance",28],["South East Coast Ambulance Service",51.1851,0.2725,"Ambulance",27],["East of England Ambulance Service",52.0515,1.1478,"Ambulance",2],["South Western Ambulance Service",50.7214,-3.5278,"Ambulance",33],
+["Great Ormond Street Hospital",51.5224,-0.12,"Specialist",6],["The Christie",53.4296,-2.2219,"Specialist",23],["Royal Marsden",51.4907,-0.1757,"Specialist",6],["Moorfields Eye Hospital",51.5281,-0.0873,"Specialist",3],["Royal Papworth Hospital",52.2454,0.0095,"Specialist",0],["The Walton Centre",53.4211,-2.9673,"Specialist",22],["Alder Hey Children's",53.4249,-2.899,"Specialist",22],["Birmingham Women's and Children's",52.4572,-1.9325,"Specialist",7],["Sheffield Children's",53.3735,-1.4941,"Specialist",20],["Clatterbridge Cancer Centre",53.3622,-3.0244,"Specialist",22],
+["Cambridgeshire Community Services",52.2021,0.1286,"Community",0],["Norfolk Community Health and Care",52.6293,1.2952,"Community",2],["Shropshire Community Health",52.7059,-2.7574,"Community",16],["Derbyshire Community Health Services",53.0159,-1.485,"Community",11],["Kent Community Health",51.272,0.51,"Community",26],["Bridgewater Community Healthcare",53.3989,-2.5824,"Community",22],
+];
+
+// Build lookups
+const L2I={};
+D.forEach((d,i)=>{d.c=COLS[i%COLS.length];d.l.forEach(la=>{L2I[la]=i})});
+
+// Stotles buyer search URL helper
+function stotlesUrl(name){
+  return 'https://app.stotles.com/buyers?searchText='+encodeURIComponent(name);
+}
+function stotlesLink(name,label){
+  return '<a href="'+stotlesUrl(name)+'" target="_blank" rel="noopener" style="color:#005eb8;font-weight:700;text-decoration:none;font-size:11px;display:inline-flex;align-items:center;gap:3px">'+(label||'View on Stotles')+'<span style="font-size:9px">&#8599;</span></a>';
+}
+
+let map,laL,icbL,trL,ls={icb:1,la:1,trusts:1};
+
+// ═══ MAP INIT ═══
+function init(){
+  const ukBounds=L.latLngBounds([49.0,-9],[57.0,3.5]);
+  map=L.map('map',{
+    center:[53,-1.2],zoom:6,minZoom:6,maxZoom:18,
+    zoomControl:true,attributionControl:true,
+    maxBounds:ukBounds.pad(0.15),maxBoundsViscosity:0.5
+  });
+  // CartoDB Positron (light, clean, clinical)
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{
+    attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/">CARTO</a>',
+    subdomains:'abcd',maxZoom:19
+  }).addTo(map);
+  map.zoomControl.setPosition('topright');
+  map.fitBounds([[49.8,-6],[55.8,2]],{padding:[10,10]});
+  // Zoom-dependent trust sizing
+  map.on('zoomend',()=>{
+    if(!trL)return;
+    const z=map.getZoom(),r=z<=6?3:z<=8?4.5:z<=10?5.5:6.5;
+    trL.eachLayer(m=>{if(m.setRadius)m.setRadius(r)});
+  });
+  loadData();
+}
+
+// ═══ DATA LOADING ═══
+async function fetchAll(base){
+  let all=[],off=0;
+  while(true){
+    try{
+      const r=await fetch(base+'&resultOffset='+off+'&resultRecordCount=200');
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      const d=await r.json();
+      if(!d.features||!d.features.length)break;
+      all=all.concat(d.features);
+      if(d.features.length<200)break;
+      off+=200;
+    }catch(e){console.error('Fetch error at offset '+off,e);break}
+  }
+  return all;
+}
+
+async function loadData(){
+  try{
+    const feats=await fetchAll('https://services1.arcgis.com/ESMARspQHYMw9BZ9/arcgis/rest/services/Counties_and_Unitary_Authorities_December_2024_Boundaries_UK_BGC/FeatureServer/0/query?where=1%3D1&outFields=CTYUA24CD,CTYUA24NM&outSR=4326&f=geojson');
+    if(!feats.length)throw new Error('No features returned');
+    const eng=feats.filter(f=>f.properties.CTYUA24CD&&f.properties.CTYUA24CD.startsWith('E'));
+    // Debug unmatched
+    const um=eng.filter(f=>L2I[f.properties.CTYUA24NM]===undefined);
+    if(um.length)console.warn('Unmatched LAs:',um.map(f=>f.properties.CTYUA24NM));
+    buildLA(eng);
+    buildICB(eng);
+    buildTrusts();
+    // Ensure trusts render on top of LA fills
+    if(trL)trL.bringToFront();
+    buildSidebar();
+    document.getElementById('loading').style.display='none';
+  }catch(e){
+    console.error('Load failed:',e);
+    buildTrusts();buildSidebar();
+    document.getElementById('loading').querySelector('p').textContent='Boundary data unavailable. Showing trust locations only.';
+    setTimeout(()=>{document.getElementById('loading').style.display='none'},2500);
+  }
+}
+
+// ═══ LA LAYER ═══
+function buildLA(feats){
+  laL=L.geoJSON({type:'FeatureCollection',features:feats},{
+    style:f=>{
+      const i=L2I[f.properties.CTYUA24NM];
+      return{
+        color:'#ffffff',weight:0.6,opacity:0.6,
+        fillColor:i!==undefined?D[i].c:'#d8dde0',fillOpacity:0.38
+      };
+    },
+    onEachFeature:(f,ly)=>{
+      const nm=f.properties.CTYUA24NM,i=L2I[nm];
+      const icbName=i!==undefined?D[i].n:'Not assigned';
+      const icbCol=i!==undefined?D[i].c:'#768692';
+      ly.bindTooltip('<div style="border-left:3px solid '+icbCol+';padding-left:8px;margin-left:-14px"><strong>'+nm+'</strong><div class="sub">'+icbName+'</div></div>',{sticky:true,direction:'top',offset:[0,-12]});
+      ly.on('mouseover',function(){
+        this.setStyle({fillOpacity:.55,weight:1.5,color:'#fff'});
+        // Highlight all LAs in the same ICB
+        if(i!==undefined){
+          laL.eachLayer(other=>{
+            const oi=L2I[other.feature.properties.CTYUA24NM];
+            if(oi===i && other!==this){
+              other.setStyle({fillOpacity:.5});
+            }
+          });
+        }
+        if(i!==undefined) showInfo(D[i]);
+      });
+      ly.on('mouseout',function(){
+        laL.resetStyle(this);
+        // Reset all sibling LAs
+        if(i!==undefined){
+          laL.eachLayer(other=>{
+            const oi=L2I[other.feature.properties.CTYUA24NM];
+            if(oi===i) laL.resetStyle(other);
+          });
+        }
+        hideInfo();
+      });
+    }
+  });
+  if(ls.la)laL.addTo(map);
+}
+
+// ═══ ICB LAYER (invisible interaction overlay) ═══
+function buildICB(feats){
+  const groups={};
+  feats.forEach(f=>{
+    const i=L2I[f.properties.CTYUA24NM];
+    if(i!==undefined){if(!groups[i])groups[i]=[];groups[i].push(f)}
+  });
+  const icbFeats=[];
+  Object.keys(groups).forEach(i=>{
+    const coords=[];
+    groups[i].forEach(f=>{
+      if(f.geometry.type==='Polygon')coords.push(f.geometry.coordinates);
+      else if(f.geometry.type==='MultiPolygon')f.geometry.coordinates.forEach(c=>coords.push(c));
+    });
+    if(coords.length){
+      icbFeats.push({type:'Feature',properties:{name:D[i].n,colour:D[i].c,idx:+i},geometry:{type:'MultiPolygon',coordinates:coords}});
+    }
+  });
+  // Invisible: no stroke, no fill. Exists only for click-to-zoom from sidebar.
+  icbL=L.geoJSON({type:'FeatureCollection',features:icbFeats},{
+    style:()=>({weight:0,fillOpacity:0,opacity:0,interactive:false}),
+    interactive:false
+  });
+  if(ls.icb)icbL.addTo(map);
+}
+
+// ═══ TRUST LAYER ═══
+function buildTrusts(){
+  trL=L.featureGroup();
+  const z=map?map.getZoom():6;
+  const r=z<=6?3:z<=8?4.5:5.5;
+  T.forEach(t=>{
+    const [nm,lat,lng,type,icbIdx]=t;
+    const col=TC[type]||'#005eb8';
+    const m=L.circleMarker([lat,lng],{radius:r,fillColor:col,color:'#fff',weight:1.5,fillOpacity:.85});
+    m._td={nm,type,icbIdx};
+    m.bindTooltip('<strong>'+nm+'</strong><div class="sub">'+type+' &middot; '+D[icbIdx].n.replace('NHS ','').replace(' ICB','')+'</div>',{direction:'top',offset:[0,-8]});
+    m.bindPopup(
+      '<div style="min-width:200px">'+
+      '<strong style="font-size:14px;display:block;margin-bottom:4px">'+nm+'</strong>'+
+      '<span style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;color:#fff;background:'+col+';margin-bottom:6px">'+type+'</span>'+
+      '<div style="font-size:12px;color:#4c6272;margin-bottom:8px">'+D[icbIdx].n+'</div>'+
+      '<div style="display:flex;gap:8px;padding-top:6px;border-top:1px solid #e8ecee">'+
+        stotlesLink(nm+' NHS Trust','View trust on Stotles')+
+      '</div>'+
+      '</div>'
+    );
+    trL.addLayer(m);
+  });
+  if(ls.trusts)trL.addTo(map);
+}
+
+// ═══ INFO PANEL ═══
+function showInfo(d){
+  const p=document.getElementById('hover-info');
+  const tc=T.filter(t=>t[4]===D.indexOf(d)).length;
+  p.innerHTML='<h3>'+d.n.replace('NHS ','').replace(' ICB','')+'</h3><p>'+
+    '<span class="hl">Region</span> '+d.r+'<br>'+
+    '<span class="hl">Local authorities</span> '+d.l.length+'<br>'+
+    '<span class="hl">NHS trusts</span> '+tc+'<br>'+
+    '<span class="hl">CEO</span> '+d.ceo+'<br>'+
+    '<span class="hl">Chair</span> '+d.ch+'</p>'+
+    '<div style="margin-top:8px;padding-top:8px;border-top:1px solid #e8ecee">'+stotlesLink(d.n,'View on Stotles')+'</div>';
+  p.style.display='block';
+}
+function hideInfo(){document.getElementById('hover-info').style.display='none'}
+
+// ═══ SIDEBAR ═══
+function buildSidebar(){
+  const el=document.getElementById('cards');let h='';
+  const regs={};
+  D.forEach((d,i)=>{if(!regs[d.r])regs[d.r]=[];regs[d.r].push({...d,idx:i})});
+  Object.keys(regs).forEach(rg=>{
+    h+='<div class="region-hd">'+rg+'</div>';
+    regs[rg].forEach(d=>{
+      const trusts=T.filter(t=>t[4]===d.idx);
+      const short=d.n.replace('NHS ','').replace(' ICB','');
+      h+='<div class="card" data-i="'+d.idx+'" data-s="'+d.n.toLowerCase()+'" data-la="'+d.l.join(',').toLowerCase()+'" onclick="toggleCard(this)">'+
+        '<div class="card-hd">'+
+          '<div class="card-dot" style="background:'+d.c+'"></div>'+
+          '<div class="card-nm">'+short+'</div>'+
+          '<div class="card-ct">'+d.l.length+' LAs</div>'+
+          '<div class="card-chv">&#9656;</div>'+
+        '</div>'+
+        '<div class="card-body">'+
+          '<div style="margin-bottom:8px">'+stotlesLink(d.n,'View ICB on Stotles')+'</div>'+
+          '<div class="lbl">Leadership</div>'+
+          '<div class="val">CEO: '+d.ceo+'<br>Chair: '+d.ch+'</div>'+
+          '<div class="lbl">Local authorities</div>'+
+          '<ul class="lst">'+d.l.map(la=>'<li><span class="dot" style="background:'+d.c+'"></span><span style="flex:1">'+la+'</span><a href="'+stotlesUrl(la+' Council')+'" target="_blank" rel="noopener" style="color:#005eb8;font-size:9px;text-decoration:none" title="View on Stotles">&#8599;</a></li>').join('')+'</ul>'+
+          '<div class="lbl">NHS Trusts ('+trusts.length+')</div>'+
+          '<ul class="lst">'+(trusts.length?trusts.map(t=>'<li><span class="tdot" style="background:'+TC[t[3]]+'"></span><span style="flex:1">'+t[0]+'</span><a href="'+stotlesUrl(t[0]+' NHS Trust')+'" target="_blank" rel="noopener" style="color:#005eb8;font-size:9px;text-decoration:none" title="View on Stotles">&#8599;</a></li>').join(''):'<li style="color:var(--text-3)">None listed</li>')+'</ul>'+
+        '</div>'+
+      '</div>';
+    });
+  });
+  el.innerHTML=h;
+}
+
+function toggleCard(el){
+  // Don't toggle if clicking a link
+  if(event&&event.target.closest('a'))return;
+  const wasOpen=el.classList.contains('open');
+  document.querySelectorAll('.card.open').forEach(c=>c.classList.remove('open'));
+  if(!wasOpen){
+    el.classList.add('open');
+    const i=+el.dataset.i;
+    if(icbL){
+      icbL.eachLayer(l=>{
+        if(l.feature&&l.feature.properties.idx===i){
+          map.fitBounds(l.getBounds(),{padding:[50,50],maxZoom:10});
+        }
+      });
+    }
+  }
+}
+
+// ═══ LAYER TOGGLES ═══
+function tl(type){
+  ls[type]=!ls[type];
+  document.getElementById('btn-'+type).classList.toggle('on');
+  const layers={la:laL,trusts:trL};
+  if(ls[type]&&layers[type])layers[type].addTo(map);
+  else if(layers[type])map.removeLayer(layers[type]);
+  // Keep trusts on top
+  if(trL&&ls.trusts&&map.hasLayer(trL))trL.bringToFront();
+}
+
+// ═══ TRUST TYPE FILTER ═══
+function filterType(type,btn){
+  document.querySelectorAll('.tbtn').forEach(b=>b.classList.remove('on'));
+  btn.classList.add('on');
+  if(!trL)return;
+  trL.eachLayer(m=>{
+    if(!m._td)return;
+    if(type==='All'||m._td.type===type){
+      m.setStyle({fillOpacity:.85,radius:map.getZoom()<=6?3:map.getZoom()<=8?4.5:5.5});
+    }else{
+      m.setStyle({fillOpacity:.08,radius:1.5});
+    }
+  });
+}
+
+// ═══ SEARCH ═══
+function filterSearch(q){
+  q=q.toLowerCase().trim();
+  const trustMatch=q?T.filter(t=>t[0].toLowerCase().includes(q)).map(t=>t[4]):[];
+  document.querySelectorAll('.card').forEach(card=>{
+    const vis=!q||card.dataset.s.includes(q)||card.dataset.la.includes(q)||trustMatch.includes(+card.dataset.i);
+    card.style.display=vis?'':'none';
+  });
+  // Show/hide region headers
+  document.querySelectorAll('.region-hd').forEach(hd=>{
+    let next=hd.nextElementSibling;
+    let anyVis=false;
+    while(next&&!next.classList.contains('region-hd')){
+      if(next.style.display!=='none')anyVis=true;
+      next=next.nextElementSibling;
+    }
+    hd.style.display=anyVis||!q?'':'none';
+  });
+}
+
+// ═══ UI CONTROLS ═══
+function toggleSidebar(){
+  document.getElementById('sidebar').classList.toggle('collapsed');
+  setTimeout(()=>map.invalidateSize(),300);
+}
+function showAbout(){document.getElementById('about-ov').classList.add('show')}
+function hideAbout(){document.getElementById('about-ov').classList.remove('show')}
+
+document.addEventListener('DOMContentLoaded',init);
+</script>
+</body>
+</html>
